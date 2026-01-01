@@ -1,0 +1,24 @@
+server:
+  listen: ":8080"
+  ws_path: "/ws"
+  static_dir: "./web"
+  read_timeout_seconds: 30
+  write_timeout_seconds: 30
+
+mqtt_sources:
+  - name: "mqtt1"
+    connection:
+      type: "mqtt"
+      host: "127.0.0.1"
+      port: 1883
+      username: ""
+      password: ""
+      topic: "/device/data/tc55_dr15"
+  - name: "mqtt2"
+    connection:
+      type: "mqtt"
+      host: "127.0.0.1"
+      port: 1883
+      username: ""
+      password: ""
+      topic: "/device/data/tc55_dr15"

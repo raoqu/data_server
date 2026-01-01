@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Data Server WebSocket Test</title>
+  <style>
+    body { font-family: ui-sans-serif, system-ui, -apple-system; margin: 20px; }
+    .row { display: flex; gap: 12px; }
+    .col { flex: 1; min-width: 0; }
+    textarea { width: 100%; height: 240px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas; }
+    pre { background: #0b1020; color: #d1d5db; padding: 12px; border-radius: 8px; overflow: auto; height: 320px; }
+    button { padding: 8px 12px; }
+    .status { margin: 8px 0; }
+    input { padding: 6px 8px; width: 100%; }
+  </style>
+</head>
+<body>
+  <h1>工控数据订阅系统 - WebSocket 测试页</h1>
+
+  <div class="row">
+    <div class="col">
+      <label>WebSocket URL</label>
+      <input id="wsUrl" value="ws://localhost:8080/ws" />
+      <div class="status" id="status">disconnected</div>
+      <button id="btnConnect">Connect</button>
+      <button id="btnDisconnect">Disconnect</button>
+    </div>
+    <div class="col">
+      <label>Subscribe Request (JSON)</label>
+      <textarea id="req"></textarea>
+      <button id="btnSend">Send</button>
+    </div>
+  </div>
+
+  <h2>Messages</h2>
+  <pre id="log"></pre>
+
+<script>
+  const el = (id) => document.getElementById(id);
+  const logEl = el('log');
+  const statusEl = el('status');
+  let ws = null;
+
+  function log(line) {
+    logEl.textContent += line + "\n";
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+
+  function setStatus(s) {
+    statusEl.textContent = s;
+  }
+
+  el('req').value = JSON.stringify({
+    view: 'view1',
+    source: [
+      { name: 'mqtt1' },
+      { name: 'mqtt2' }
+    ],
+    data: [
+      { name: 'data1', source: 'mqtt1', point: '$.data.active_energy_abs_total', interval: 3000 },
+      { name: 'data2', source: 'mqtt2', point: '$', interval: 5000 }
+    ]
+  }, null, 2);
+
+  el('btnConnect').onclick = () => {
+    if (ws) return;
+    const url = el('wsUrl').value;
+    ws = new WebSocket(url);
+
+    ws.onopen = () => {
+      setStatus('connected');
+      log('[open] ' + url);
+    };
+
+    ws.onclose = (e) => {
+      log('[close] code=' + e.code + ' reason=' + e.reason);
+      setStatus('disconnected');
+      ws = null;
+    };
+
+    ws.onerror = (e) => {
+      log('[error] ' + JSON.stringify(e));
+    };
+
+    ws.onmessage = (msg) => {
+      log('[message] ' + msg.data);
+    };
+  };
+
+  el('btnDisconnect').onclick = () => {
+    if (!ws) return;
+    ws.close();
+  };
+
+  el('btnSend').onclick = () => {
+    if (!ws) { log('[warn] not connected'); return; }
+    const payload = el('req').value;
+    ws.send(payload);
+    log('[sent] ' + payload);
+  };
+</script>
+</body>
+</html>
