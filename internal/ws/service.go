@@ -39,10 +39,18 @@ type Service struct {
 }
 
 type client struct {
-	conn   *websocket.Conn
-	send   chan []byte
-	view   string
-	cancel context.CancelFunc
+	conn        *websocket.Conn
+	send        chan []byte
+	view        string
+	cancel      context.CancelFunc
+	remoteAddr  string
+	connectedAt time.Time
+}
+
+type ClientInfo struct {
+	RemoteAddr  string `json:"remote_addr"`
+	View        string `json:"view"`
+	ConnectedAt string `json:"connected_at"`
 }
 
 func NewService(cfg config.Config, c cache.Cache, mm upstream.Manager, logger *log.Logger) *Service {
@@ -75,7 +83,7 @@ func (s *Service) HandleWS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	c := &client{conn: conn, send: make(chan []byte, 256)}
+	c := &client{conn: conn, send: make(chan []byte, 256), remoteAddr: r.RemoteAddr, connectedAt: time.Now()}
 	s.register(c)
 
 	go s.writePump(c)
@@ -86,6 +94,20 @@ func (s *Service) Stats() (clients int, views int) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return len(s.clients), len(s.viewRefCnt)
+}
+
+func (s *Service) ListClients() []ClientInfo {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make([]ClientInfo, 0, len(s.clients))
+	for c := range s.clients {
+		out = append(out, ClientInfo{
+			RemoteAddr:  c.remoteAddr,
+			View:        c.view,
+			ConnectedAt: c.connectedAt.UTC().Format(time.RFC3339Nano),
+		})
+	}
+	return out
 }
 
 func (s *Service) register(c *client) {

@@ -38,6 +38,17 @@ type conn struct {
 	online bool
 }
 
+type ConnectionInfo struct {
+	Key      string `json:"key"`
+	Source   string `json:"source"`
+	Type     string `json:"type"`
+	Host     string `json:"host"`
+	Port     int    `json:"port"`
+	Topic    string `json:"topic"`
+	Online   bool   `json:"online"`
+	Bindings int    `json:"bindings"`
+}
+
 func NewManager(c cache.Cache, logger *log.Logger) *Manager {
 	return &Manager{conns: map[string]*conn{}, c: c, logger: logger, qos: 0}
 }
@@ -56,6 +67,31 @@ func (m *Manager) Stats() (connections int, bindings int) {
 	return connections, bindings
 }
 
+func (m *Manager) ListConnections() []ConnectionInfo {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	out := make([]ConnectionInfo, 0, len(m.conns))
+	for _, c := range m.conns {
+		bN := 0
+		c.mu.RLock()
+		for _, byName := range c.bindings {
+			bN += len(byName)
+		}
+		c.mu.RUnlock()
+		out = append(out, ConnectionInfo{
+			Key:      c.key,
+			Source:   c.srcName,
+			Type:     c.cfg.Type,
+			Host:     c.cfg.Host,
+			Port:     c.cfg.Port,
+			Topic:    c.cfg.Topic,
+			Online:   c.online,
+			Bindings: bN,
+		})
+	}
+	return out
+}
+
 func (m *Manager) EnsureConnection(srcName string, cfg model.Connection) (string, error) {
 	key := connKey(srcName, cfg)
 
@@ -72,8 +108,12 @@ func (m *Manager) EnsureConnection(srcName string, cfg model.Connection) (string
 
 	opts := mqtt.NewClientOptions()
 	opts.AddBroker(fmt.Sprintf("tcp://%s:%d", mcfg.Host, mcfg.Port))
-	opts.SetUsername(mcfg.Username)
-	opts.SetPassword(mcfg.Password)
+	if mcfg.Username != "" {
+		opts.SetUsername(mcfg.Username)
+		if mcfg.Password != "" {
+			opts.SetPassword(mcfg.Password)
+		}
+	}
 	opts.SetClientID(clientID)
 	opts.SetAutoReconnect(true)
 	opts.SetConnectRetry(true)
@@ -86,11 +126,14 @@ func (m *Manager) EnsureConnection(srcName string, cfg model.Connection) (string
 
 	client := mqtt.NewClient(opts)
 	tok := client.Connect()
-	if !tok.WaitTimeout(10 * time.Second) {
+	connectTimeout := 30 * time.Second
+	if !tok.WaitTimeout(connectTimeout) {
+		client.Disconnect(250)
 		m.mu.Unlock()
-		return "", fmt.Errorf("mqtt connect timeout: %s", srcName)
+		return "", fmt.Errorf("mqtt connect timeout: source=%s broker=%s:%d clientID=%s", srcName, mcfg.Host, mcfg.Port, clientID)
 	}
 	if err := tok.Error(); err != nil {
+		client.Disconnect(250)
 		m.mu.Unlock()
 		return "", fmt.Errorf("mqtt connect error: %w", err)
 	}
@@ -98,11 +141,14 @@ func (m *Manager) EnsureConnection(srcName string, cfg model.Connection) (string
 	c.online = true
 
 	st := client.Subscribe(mcfg.Topic, m.qos, nil)
-	if !st.WaitTimeout(10 * time.Second) {
+	subscribeTimeout := 30 * time.Second
+	if !st.WaitTimeout(subscribeTimeout) {
+		client.Disconnect(250)
 		m.mu.Unlock()
 		return "", fmt.Errorf("mqtt subscribe timeout: %s", mcfg.Topic)
 	}
 	if err := st.Error(); err != nil {
+		client.Disconnect(250)
 		m.mu.Unlock()
 		return "", fmt.Errorf("mqtt subscribe error: %w", err)
 	}

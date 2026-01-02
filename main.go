@@ -19,6 +19,12 @@ import (
 	"data_server/internal/ws"
 )
 
+type status struct {
+	Timestamp string                `json:"timestamp"`
+	Clients   []ws.ClientInfo       `json:"clients"`
+	Upstreams []mqtt.ConnectionInfo `json:"upstreams"`
+}
+
 type metrics struct {
 	UptimeSeconds int64 `json:"uptime_seconds"`
 
@@ -54,6 +60,17 @@ func main() {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc(cfg.Server.WSPath, wss.HandleWS)
+
+	mux.HandleFunc("/api/status", func(w http.ResponseWriter, r *http.Request) {
+		out := status{
+			Timestamp: time.Now().UTC().Format(time.RFC3339Nano),
+			Clients:   wss.ListClients(),
+			Upstreams: mm.ListConnections(),
+		}
+		b, _ := json.MarshalIndent(out, "", "  ")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(b)
+	})
 
 	fs := http.FileServer(http.Dir(cfg.Server.StaticDir))
 	mux.Handle("/", fs)

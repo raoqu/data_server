@@ -1,0 +1,32 @@
+:8000 {
+	root * ./web
+
+    header {
+        # 允许所有来源
+        Access-Control-Allow-Origin *
+        # 允许的请求方法
+        Access-Control-Allow-Methods GET POST OPTIONS
+        # 允许的请求头
+        Access-Control-Allow-Headers Content-Type, Authorization
+        # 允许发送 Cookie (如果需要)
+        Access-Control-Allow-Credentials true
+    }
+
+    handle /api/* {
+        reverse_proxy localhost:8080
+    }
+
+    encode gzip
+    file_server	
+
+    #@spa {
+        # 匹配任何路径除了 /api 和 /assets
+    #    not path *.jpg
+    #    not path *.png
+    #    not path *.gif
+     #   not path *.ico
+    #    not path *.css
+    #    not path *.js
+    #}
+    #rewrite @spa /index.html
+}

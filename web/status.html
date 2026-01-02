@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Server Status</title>
+  <style>
+    body { font-family: ui-sans-serif, system-ui, -apple-system; margin: 20px; }
+    .row { display: flex; gap: 12px; }
+    .col { flex: 1; min-width: 0; }
+    pre { background: #0b1020; color: #d1d5db; padding: 12px; border-radius: 8px; overflow: auto; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { border-bottom: 1px solid #e5e7eb; padding: 8px; text-align: left; font-size: 13px; }
+    th { background: #f9fafb; }
+    .muted { color: #6b7280; }
+    button { padding: 8px 12px; }
+  </style>
+</head>
+<body>
+  <h1>服务器状态</h1>
+  <div class="muted" id="ts"></div>
+  <div style="margin: 10px 0;">
+    <button id="btnRefresh">Refresh</button>
+  </div>
+
+  <div class="row">
+    <div class="col">
+      <h2>已连接客户端</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>remote_addr</th>
+            <th>view</th>
+            <th>connected_at</th>
+          </tr>
+        </thead>
+        <tbody id="clients"></tbody>
+      </table>
+    </div>
+
+    <div class="col">
+      <h2>上游连接</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>source</th>
+            <th>type</th>
+            <th>host</th>
+            <th>port</th>
+            <th>topic</th>
+            <th>online</th>
+            <th>bindings</th>
+          </tr>
+        </thead>
+        <tbody id="upstreams"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <h2>Raw JSON</h2>
+  <pre id="raw"></pre>
+
+<script>
+  const el = (id) => document.getElementById(id);
+
+  function td(text) {
+    const d = document.createElement('td');
+    d.textContent = text == null ? '' : String(text);
+    return d;
+  }
+
+  function renderClients(list) {
+    const tbody = el('clients');
+    tbody.innerHTML = '';
+    (list || []).forEach((c) => {
+      const tr = document.createElement('tr');
+      tr.appendChild(td(c.remote_addr));
+      tr.appendChild(td(c.view));
+      tr.appendChild(td(c.connected_at));
+      tbody.appendChild(tr);
+    });
+  }
+
+  function renderUpstreams(list) {
+    const tbody = el('upstreams');
+    tbody.innerHTML = '';
+    (list || []).forEach((u) => {
+      const tr = document.createElement('tr');
+      tr.appendChild(td(u.source));
+      tr.appendChild(td(u.type));
+      tr.appendChild(td(u.host));
+      tr.appendChild(td(u.port));
+      tr.appendChild(td(u.topic));
+      tr.appendChild(td(u.online));
+      tr.appendChild(td(u.bindings));
+      tbody.appendChild(tr);
+    });
+  }
+
+  async function refresh() {
+    const res = await fetch('/api/status', { cache: 'no-store' });
+    const data = await res.json();
+    el('ts').textContent = 'timestamp: ' + data.timestamp;
+    el('raw').textContent = JSON.stringify(data, null, 2);
+    renderClients(data.clients);
+    renderUpstreams(data.upstreams);
+  }
+
+  el('btnRefresh').onclick = refresh;
+  refresh();
+  setInterval(refresh, 2000);
+</script>
+</body>
+</html>
